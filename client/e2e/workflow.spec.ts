@@ -111,7 +111,11 @@ test("sign in, create a relationship, progress a deal and persist after reload",
     .fill("Requirements agreed. Proposal follows this week.");
   await page.getByRole("button", { name: "Add note", exact: true }).click();
   await expect(
-    page.getByText("Requirements agreed.", { exact: false }),
+    page
+      .getByRole("article")
+      .getByText("Requirements agreed. Proposal follows this week.", {
+        exact: true,
+      }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Add task", exact: true }).click();
   await page.getByLabel("Task title").fill("Confirm procurement " + suffix);
@@ -146,7 +150,11 @@ test("sign in, create a relationship, progress a deal and persist after reload",
     .click();
   await expect(page.getByLabel("Pipeline stage")).toHaveValue("WON");
   await expect(
-    page.getByText("Requirements agreed.", { exact: false }),
+    page
+      .getByRole("article")
+      .getByText("Requirements agreed. Proposal follows this week.", {
+        exact: true,
+      }),
   ).toBeVisible();
   await expect(
     page.getByRole("checkbox", {

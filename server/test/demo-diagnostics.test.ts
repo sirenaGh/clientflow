@@ -45,7 +45,14 @@ test("demo diagnostics expose only a static operation and database codes", () =>
       assert.ok(!error.message.includes("linked records"));
       assert.deepEqual(logs.at(-1), [
         "Demo provisioning failed",
-        { operation, prismaCode: "P2003", mysqlCode: "1452" },
+        {
+          operation,
+          prismaCode: "P2003",
+          mysqlCode: "1452",
+          ...(operation === "opportunity.create"
+            ? { relation: "unknown" }
+            : {}),
+        },
       ]);
     }
     demoProvisioningFailure("company.create", {
@@ -57,6 +64,86 @@ test("demo diagnostics expose only a static operation and database codes", () =>
       { operation: "company.create", prismaCode: "UNKNOWN" },
     ]);
     assert.ok(!JSON.stringify(logs).includes(sensitive));
+  } finally {
+    console.error = original;
+  }
+});
+
+test("relation diagnostics accept only explicit allowlisted constraints and never log source metadata", () => {
+  const logs: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => {
+    logs.push(args);
+  };
+  const canary = "private-metadata-canary";
+  const message = (constraint: string, table = "Opportunity") =>
+    `Cannot add or update a child row: a foreign key constraint fails (\`${canary}\`.\`${table}\`, CONSTRAINT \`${constraint}\` FOREIGN KEY (\`id\`) REFERENCES \`User\` (\`id\`))`;
+  const check = (
+    originalMessage: unknown,
+    relation: string,
+    overrides = {},
+  ) => {
+    const error = demoProvisioningFailure("opportunity.create", {
+      code: "P2003",
+      message: canary,
+      meta: {
+        driverAdapterError: {
+          cause: {
+            kind: "ForeignKeyConstraintViolation",
+            originalCode: "1452",
+            originalMessage,
+            constraint: { fields: ["assignedToId"] },
+            sql: canary,
+            ...overrides,
+          },
+        },
+      },
+    });
+    assert.equal(error.status, 500);
+    const last = logs.at(-1) as [string, Record<string, unknown>];
+    assert.equal(last[1].relation, relation);
+    assert.deepEqual(Object.keys(last[1]).sort(), [
+      "mysqlCode",
+      "operation",
+      "prismaCode",
+      "relation",
+    ]);
+  };
+  try {
+    for (const [name, relation] of [
+      ["Opportunity_assignedToId_fkey", "user"],
+      ["Opportunity_companyId_assignedToId_fkey", "company_owner"],
+      ["Opportunity_contactId_companyId_fkey", "contact_company"],
+    ])
+      check(message(name), relation);
+    check(message("Opportunity_assignedToId_fkey", "opportunity"), "user");
+    for (const raw of [
+      undefined,
+      null,
+      42,
+      {},
+      canary,
+      message("Unexpected_fkey"),
+      message("Opportunity_assignedToId_fkey_extra"),
+      message("Opportunity_assignedToId_fkey", "Session"),
+      "prefix " + message("Opportunity_assignedToId_fkey"),
+      message("Opportunity_assignedToId_fkey") + " CONSTRAINT `extra`",
+      message("Opportunity_assignedToId_fkey") + "x".repeat(8192),
+    ])
+      check(raw, "unknown");
+    check(message("Opportunity_assignedToId_fkey"), "unknown", {
+      originalCode: "1451",
+    });
+    check(message("Opportunity_assignedToId_fkey"), "unknown", {
+      kind: "OtherError",
+    });
+    // A code/column alone is never enough to choose a relationship.
+    check(undefined, "unknown", {
+      constraint: { fields: ["contactId", "companyId"] },
+    });
+    assert.ok(!JSON.stringify(logs).includes(canary));
+    assert.ok(!JSON.stringify(logs).includes("CONSTRAINT"));
+    assert.ok(!JSON.stringify(logs).includes("_fkey"));
   } finally {
     console.error = original;
   }

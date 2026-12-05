@@ -1,3 +1,69 @@
+# Allowlisted opportunity relation diagnostic - 2026-12-05
+
+The operator supplied five Aiven FK metadata rows matching the expected User, Company and Contact relationships, including column order and update/delete rules. This verifies those reported mappings, not full schema equivalence or the root cause. No production connection, data/schema change or deployment was performed from this workspace.
+
+## Adapter and driver inspection
+
+Installed versions match `package-lock.json`: Prisma client/adapter **7.10.1**, MariaDB driver **3.5.4**. Source inspection of the installed adapter's `convertDriverError` / `mapDriverError` and `node --import tsx .runtime/mysql84/probe-constraint.mjs` against disposable TLS MySQL **8.4.13** confirmed:
+
+- FK errors expose Prisma P2003, `cause.originalCode = "1452"`, and FK-violation kind.
+- `cause.constraint.fields` contains only the first column, including composite constraints. This is not used to choose a relation.
+- `cause.originalMessage`, copied from the driver's `sqlMessage`, retains the explicit constraint name. The private probe printed only fixed labels, error codes and allowlisted metadata-shape information, never raw messages or IDs.
+
+The local helper now adds only `relation: user | company_owner | contact_company | unknown` to opportunity-creation failure logs. It privately recognizes the bounded, anchored FK-error format and exact committed constraint name. Other-table constraints, missing metadata, unfamiliar formats, ambiguous messages and oversized values produce `unknown`. The original message and constraint name are never logged, returned or rethrown. Operation/code fields and the sanitized HTTP response remain unchanged. Provisioning, transactions, authentication and hosting configuration are unchanged.
+
+## Executed checks
+
+| Actual command | Result |
+| --- | --- |
+| `npm run typecheck` | Both workspaces passed. |
+| `npm run lint` | Passed. |
+| `npm run build:production` | Prisma generation and frontend/server builds passed. |
+| `node .runtime/mysql84/run-suite.mjs backend` through `run-relevant.mjs` | **15 passed, 0 failed, 0 skipped**; test-runner duration **63.33 seconds**. Includes real FK failures for all four labels, all-model rollback counts, anonymous-session preservation, late-session rollback, privacy canaries and fail-closed metadata cases. |
+| `node .runtime/mysql84/run-suite.mjs production` through the same serial runner | Passed: health, SPA/assets, API errors, Secure cookies, CSRF, shared rate budget and overlapping cleanup. |
+| `node .runtime/mysql84/run-suite.mjs browser` through the same serial runner | **8 passed, 0 failed**: bootstrap group 2/2 (29 seconds), CRM/demo/regression group 6/6 (2.6 minutes), desktop/mobile, zero retries. |
+| `git diff --check` and `python .runtime/mysql84/audit-working.py` | Passed; eight changed source/documentation files, zero known secrets, credential patterns, prohibited branding or runtime artifacts. |
+
+The real relation cases include missing user (`user` on the tested engine), missing company and valid different owner (`company_owner`), a valid contact from another company (`contact_company`), and an unsupported Session FK deliberately raised inside the test hook (`unknown`). The latter verifies a real unsupported constraint, not a normal provisioning path. The missing-user test can violate both direct/composite constraints; the engine-reported constraint is the evidence, not the intended invalid field. No FK checks were disabled and no production schema was modified.
+
+The full serial `node .runtime/mysql84/run-relevant.mjs` run completed successfully. Existing local test databases were reused without resets or reseeding. Private helpers only supply ignored local fixture credentials. The disposable test server was started with `node .runtime/mysql84/restart.mjs` and verified database TLS, then stopped with `node .runtime/mysql84/stop.mjs`. Browser teardown prints the existing Windows development-server termination message, but both Playwright groups and the serial runner exit zero; no test failed or was retried.
+
+The production root cause and the production message's exact format remain unverified. These are local verification results; publication checks are tracked separately in the pull request's GitHub Actions runs. Actual Aiven/Render diagnostic execution has not been performed. Earlier investigation results below are historical and predate the new log field.
+
+# Opportunity foreign-key investigation - 2026-12-05
+
+The supplied deployed diagnostic is `opportunity.create / P2003 / 1452`. The production cause remains **unconfirmed**. This follow-up adds tests and investigation documentation, not a claimed production fix. No production database or hosting account was accessed. No reset, production seed, push, deployment, migration change, or foreign-key bypass was performed.
+
+See [the relationship trace and proposed read-only metadata query](opportunity-foreign-key-investigation.md). Runtime provisioning, authentication, limits, cleanup, hosting configuration and logging are unchanged.
+
+## Local MySQL reproduction
+
+The existing ignored portable MySQL **8.4.13** fixture runs only on loopback port 3318. Its expired test certificate was renewed, preserving CA/hostname verification. New randomly named databases ending in `_test` were created; no existing database was reset. Ignored helpers load private local credentials without printing them.
+
+- `node .runtime/mysql84/create-review-dbs.mjs`: created a new migrations-only investigation database and a separate full-suite database.
+- `node --import tsx .runtime/mysql84/investigate-opportunity.mjs`: deployed all three production migrations without development seeds, then inserted fictional normal records with divergent user/company/contact IDs (101 / 307 / 701). All **three** demo creation / expiry / cleanup cycles succeeded with unchanged provisioning code.
+- `node .runtime/mysql84/run-suite.mjs prepare`: applied production migrations and development **test fixtures only to the separate suite database**. No production account credentials were created or used.
+
+## Checks executed
+
+| Actual command | Result |
+| --- | --- |
+| `npm run typecheck` | Both workspaces passed after correcting the new fault-injection wrapper's input type. |
+| `npm run lint` | Passed. |
+| `npm run build:production` | Prisma generation and frontend/backend production builds passed. |
+| `node .runtime/mysql84/run-suite.mjs backend` | **14 passed, 0 failed, 0 skipped**; final test-runner duration 83.09 seconds. Runs `scripts/integration.mjs`, the `npm test` entry point, with the isolated TLS database. |
+| `node .runtime/mysql84/run-suite.mjs production` | Passed: health, SPA/assets, API errors, Secure cookies, CSRF, shared creation budget and overlapping cleanup. Runs the `npm run test:production` entry point. |
+| `node .runtime/mysql84/run-suite.mjs browser` after the saved-note locator correction | **8 passed, 0 failed**: bootstrap group 2/2, CRM/demo/regression group 6/6 across desktop/mobile. Full suite, zero retries and unchanged timeouts. |
+| `git diff --check` and `python .runtime/mysql84/audit-working.py` | Passed; six changed source/documentation files, zero known secrets, credential patterns, prohibited branding or runtime artifacts. |
+
+The first combined backend, production and browser run used `node .runtime/mysql84/run-relevant.mjs`, which invokes each `run-suite.mjs` mode serially and stops on failure. Backend and production checks passed. The browser run returned **7 passed / 1 failed**: the mobile workflow's partial note-text locator matched both the populated editor textarea and the saved note article. This is a verified test-locator ambiguity, not a demo provisioning error. `client/e2e/workflow.spec.ts` now scopes both note assertions to an article and requires the complete text, including after reload. Runtime behavior, retries and timeouts remain unchanged. The entire browser runner was then rerun with `node .runtime/mysql84/run-suite.mjs browser`.
+
+The three added backend cases check live ordered foreign-key metadata; provisioning with existing normal data, separated ID sequences, a deleted-ID gap, an active visitor and cleanup followed by a new visitor; and complete rollback for four invalid-reference variants. Existing tests still cover CSRF, isolation/direct IDs, expiry, quotas, concurrency-safe ownership, rate limits and safe cleanup. Diagnostic tests assert only the fixed operation plus validated error codes and unchanged anonymous-session preservation. A missing owner can invalidate both the direct user and composite company constraints; the tests do not claim a particular engine constraint-check order.
+
+Initial authoring checks found a TypeScript union mismatch in the test wrapper and **13 passing / 1 failing** backend case because Windows MySQL reports lowercased table names. Both test defects were corrected before the successful full run; the metadata assertion now accounts for the actual `lower_case_table_names` setting without relaxing column names or ordering. Early fixture startup was blocked by an expired certificate, and an initial private helper had an incorrect import path; these were local setup errors, not reproductions of the production FK failure. Restricted-process pipe errors required rerunning commands with normal local process permissions.
+
+No production metadata query has been executed. The new coverage passes against unchanged runtime code, so there is no verified failing-before/passing-after incident regression or confirmed cause to report. Remote CI and real Render/Aiven schema equivalence remain unverified in this local-only task. Historical verification below is retained for context.
+
 # Diagnostic review and login comparison - 2026-11-02
 
 The production demo P2003/409 remains unconfirmed. This change adds diagnostics, not a confirmed production-data fix. No production database was accessed, seeded or reset.

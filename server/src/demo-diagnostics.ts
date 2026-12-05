@@ -20,6 +20,38 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function opportunityRelation(
+  source: Record<string, unknown>,
+  cause: Record<string, unknown>,
+) {
+  if (
+    source.code !== "P2003" ||
+    cause.originalCode !== "1452" ||
+    cause.kind !== "ForeignKeyConstraintViolation"
+  )
+    return "unknown";
+  const message = cause.originalMessage;
+  // This adapter's structured fields contain only the first FK column. Use
+  // the explicit named constraint retained from the driver's sqlMessage;
+  // never infer a composite relation from a column or print this message.
+  if (typeof message !== "string" || message.length > 8192) return "unknown";
+  if ([...message.matchAll(/\bCONSTRAINT\s+`/g)].length !== 1) return "unknown";
+  const match =
+    /^Cannot add or update a child row: a foreign key constraint fails \(`[^`]+`\.`(?:Opportunity|opportunity)`, CONSTRAINT `(Opportunity_assignedToId_fkey|Opportunity_companyId_assignedToId_fkey|Opportunity_contactId_companyId_fkey)` FOREIGN KEY \(/.exec(
+      message,
+    );
+  switch (match?.[1]) {
+    case "Opportunity_assignedToId_fkey":
+      return "user";
+    case "Opportunity_companyId_assignedToId_fkey":
+      return "company_owner";
+    case "Opportunity_contactId_companyId_fkey":
+      return "contact_company";
+    default:
+      return "unknown";
+  }
+}
+
 export function demoProvisioningFailure(
   operation: DemoOperation,
   error: unknown,
@@ -36,6 +68,9 @@ export function demoProvisioningFailure(
         : "UNKNOWN",
     ...(typeof originalCode === "string" && /^[0-9]{4,5}$/.test(originalCode)
       ? { mysqlCode: originalCode }
+      : {}),
+    ...(operation === "opportunity.create"
+      ? { relation: opportunityRelation(source, cause) }
       : {}),
   };
   console.error("Demo provisioning failed", diagnostic);
