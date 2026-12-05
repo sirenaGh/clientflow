@@ -22,6 +22,8 @@ The CI MySQL image is pinned to **8.4.13**. Ephemeral masked credentials grant a
 
 The isolated CI MySQL connection for this regression uses plaintext loopback networking. Existing adapter/migration TLS checks remain enabled separately. Production TLS settings are unchanged. No production credentials, hosting connection, customer records or account services are involved.
 
+The ephemeral CI account is authenticated over the database container's Unix socket and verified over loopback before the test. The fixture explicitly checks cold SHA-2 authentication and recognizes only the driver's RSA-trust error when authentication needs initialization. It never enables public-key retrieval or creates CRM data. This isolates account bootstrap from the eight parser cases.
+
 Actual remote results are recorded in the PR's GitHub Actions checks. Building and running this regression inside Linux containers is distinct from the resource-limit experiments below.
 
 ## Remaining uncertainty and scope boundary
