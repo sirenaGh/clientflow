@@ -154,4 +154,6 @@ For a strictly free portfolio option, see [Render Free and Aiven MySQL](document
 
 For demo startup diagnosis and the migrations-only browser regression, see [Demo provisioning investigation](documentation/demo-provisioning-investigation.md).
 
+For the opportunity foreign-key investigation and a proposed read-only schema check, see [Opportunity relationship investigation](documentation/opportunity-foreign-key-investigation.md). The production cause remains unconfirmed.
+
 `npm run test:e2e` runs the bootstrap regression and the CRM workflows in separate fresh test-server groups so their login attempts do not share a rate-limit budget. Application limits, assertions and retries remain unchanged.
