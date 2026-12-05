@@ -1,3 +1,44 @@
+# Focused quoted/unquoted parser publication
+
+The PR contains only the confirmed parser correction, regression tests, CI wiring and relevant documentation. Additional runtime diagnostics and the broad resource-investigation harness are excluded. The production demo root cause remains unconfirmed.
+
+GitHub Actions pins its isolated MySQL service to **8.4.13**, builds the existing production Dockerfile, and runs `node scripts/test-demo-format-container.mjs` **inside that Linux production image**. This new check uses a separate verified-TLS MySQL container and empty database, production migrations with no development seeds/resets, and compiled production modules. It verifies all four relation labels in both quoting modes with genuine FK failures, exact sanitized logging, rollback, anonymous-session preservation and successful provisioning/cleanup. No CI assertions or existing checks were disabled. The PR's Actions runs report the actual remote outcome.
+
+The completed native checks recorded below are distinct from the new container check. Local Docker remains unavailable. CPU/RAM-limited container experiments and the deployed image's exact digest/environment remain unverified; they are not covered by a successful container build or parser regression. No production access, hosting changes or deployment is part of this PR. The previous replay harness is retained privately, outside the committed source; earlier commands below document what was actually executed at that time.
+
+Publication preparation: `npm run lint`, `npm run typecheck`, and `npm run build:production` passed. `node .runtime/mysql84/run-format-production.mjs` ran the new production-module check natively against a newly created empty MySQL 8.4.13 database with verified TLS: **all eight FK cases plus successful provisioning/cleanup passed**, using only production migrations, no development seeds. The first database-creation attempt occurred before the disposable server was ready and failed without changing a database; preparation succeeded after readiness. This native result is not presented as a container result.
+
+Early published CI runs built and inspected the production image successfully but failed before any FK case. The cold plaintext driver probe confirmed RSA-trust error **45044**. A Unix-socket/cache bootstrap attempt did not establish the required loopback path. The final check instead reuses the verified-TLS fixture, with an independent MySQL 8.4.13 container, trusted CA and hostname validation for both the first application connection and migrations. No public-key retrieval is enabled. The original `ci-environment.mjs` is restored unchanged; no authentication-cache priming or CRM records are needed. Prior failed checks remain in history; the latest PR checks establish the corrected outcome without relaxing parser assertions or application security.
+
+# Combined demo failure investigation - 2026-12-05
+
+Scope: investigate the supplied task/UNKNOWN and opportunity/P2003/1452/unknown observations together. No production access, repeated production FK query, reset, seed, push, deployment or transaction-timeout change was performed. The production cause remains unconfirmed. Only the proven quoted/unquoted relation-parser limitation is corrected in the production path.
+
+## Environment and image limitation
+
+`docker version` failed because Docker is not installed. Docker and Podman executable checks were false; `wsl --list --quiet` produced WSL setup help rather than a usable Linux distribution. **Production Docker-image reproduction and container CPU/RAM limits are unverified.** No virtualization software, services or resources were installed. Existing compiled production modules were tested on Windows Node 24.18.0, locked Prisma/client adapter 7.10.1 and MariaDB 3.5.4, using disposable verified-TLS MySQL **8.4.13**. This is explicitly a fallback, not a claimed Linux/Aiven reproduction.
+
+## Actual experiments and regression
+
+| Actual command | Result |
+| --- | --- |
+| `node .runtime/mysql84/restart.mjs` | Started only the existing disposable loopback MySQL fixture; strict TLS preserved. |
+| `node .runtime/mysql84/probe-transaction-hypotheses.mjs` | Baseline succeeded; default quoted FK mapped correctly; unquoted real FK returned `unknown`; async/database task delays returned P2028; a task event-loop stall returned P2003/1452. All failures rolled back and preserved anonymous sessions; cleanup overlap succeeded. |
+| `node .runtime/mysql84/probe-unquoted-stall.mjs` | Unchanged code reproduced opportunity/P2003/1452/unknown with an 11-second event-loop stall plus unquoted errors, without supplying invalid relationship IDs. Without unquoted formatting the same stall identified `user`. All-model rollback and anonymous-session preservation passed. |
+| `node .runtime/mysql84/run-unquoted-test.mjs` **before** parser fix | **Failed as expected**: a real unquoted MySQL FK error produced `unknown` instead of `user`. |
+| Same regression command **after** parser fix | **1 passed, 0 failed**. Real tests exercise every label in unquoted mode, including unsupported-FK fallback. |
+| `node .runtime/mysql84/run-transaction-investigation.mjs` | Portable compiled-production harness completed against MySQL 8.4.13 with `--max-old-space-size=128 --stalls`; reported aggregate V8 heap limit **320 MiB**, not a 128 MiB process cap. Baseline succeeded in 894 ms; task async/database delays returned P2028 at ~11.1 s; task/opportunity stalls returned P2003/1452 at ~11.1 s. Corrected parser identified the opportunity relation in both formats. Cleanup overlap completed in 433 ms with all callers fulfilled and baseline/normal records preserved. |
+| `node .runtime/mysql84/probe-task-connection-loss.mjs` | Killed only the test transaction's own connection at the task hook; observed P2039 / 45013, not UNKNOWN. Rollback and anonymous-session preservation passed. No production or unrelated connection was touched. |
+| `npm run lint`, `npm run typecheck`, `npm run build:production` | Passed after the parser/regression change. Investigation-script lint was also run after its creation. |
+| `node .runtime/mysql84/run-relevant.mjs` - backend | **16 passed, 0 failed, 0 skipped**; test-runner duration 116.61 seconds. Includes both real FK quoting modes, all relation labels, privacy rejection cases, rollback/session preservation and existing security/ownership checks. |
+| Same serial runner - production | Passed: health, SPA/assets, API errors, Secure cookies, CSRF, shared rate budget and overlapping cleanup. |
+| Same serial runner - browser | **8 passed, 0 failed**, zero retries, unchanged timeouts; bootstrap group 2/2 (1.2 minutes), full CRM/demo/regression group 6/6 (6.0 minutes), desktop/mobile. |
+| `git diff --check` and `python .runtime/mysql84/audit-working.py` | Passed; eight changed source/documentation files, zero known secret, credential-pattern, prohibited-branding or runtime-artifact matches. |
+
+Artificial local controls wrapping an FK error or deleting only its message demonstrate possible metadata shapes, not naturally reproduced application failures. Whole-error wrapping removed both Prisma/driver codes; message removal retained P2003/1452 and `unknown`. Therefore the production second log's numeric driver code already proves that its nested driver-code path was available. No first-observation `task.create / UNKNOWN` root cause was reproduced.
+
+See [the investigation](demo-transaction-investigation.md) for the confirmed format limitation, focused Linux container check, and remaining uncertainty. No new timing/category/presence fields are added to production logs. The full serial local suite completed successfully. The disposable MySQL instance was stopped with `node .runtime/mysql84/stop.mjs`; private fixtures remain ignored. Remote CI and actual hosting checks were not run. Prior records below are retained as history.
+
 # Allowlisted opportunity relation diagnostic - 2026-12-05
 
 The operator supplied five Aiven FK metadata rows matching the expected User, Company and Contact relationships, including column order and update/delete rules. This verifies those reported mappings, not full schema equivalence or the root cause. No production connection, data/schema change or deployment was performed from this workspace.

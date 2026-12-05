@@ -156,4 +156,6 @@ For demo startup diagnosis and the migrations-only browser regression, see [Demo
 
 For the opportunity foreign-key investigation and a proposed read-only schema check, see [Opportunity relationship investigation](documentation/opportunity-foreign-key-investigation.md). The production cause remains unconfirmed.
 
+For the quoted/unquoted parser regression, Linux container checks, and remaining investigation limits, see [Demo transaction investigation](documentation/demo-transaction-investigation.md).
+
 `npm run test:e2e` runs the bootstrap regression and the CRM workflows in separate fresh test-server groups so their login attempts do not share a rate-limit budget. Application limits, assertions and retries remain unchanged.

@@ -206,7 +206,7 @@ test("populated database with divergent ID gaps survives cleanup and repeated pr
   }
 });
 
-test("invalid opportunity references roll back provisioning without leaking data", async () => {
+async function verifyInvalidReferences(quoteIdentifiers: boolean) {
   const relations = [
     "owner",
     "company-owner",
@@ -229,9 +229,15 @@ test("invalid opportunity references roll back provisioning without leaking data
         work: (tx: Prisma.TransactionClient) => Promise<unknown>,
         options: object,
       ) =>
-        db.$transaction(
-          (tx) =>
-            work(
+        db.$transaction(async (tx) => {
+          const previous = (
+            await tx.$queryRaw<
+              { enabled: number }[]
+            >`SELECT @@SESSION.sql_quote_show_create AS enabled`
+          )[0];
+          await tx.$executeRaw`SET SESSION sql_quote_show_create = ${quoteIdentifiers ? 1 : 0}`;
+          try {
+            return await work(
               new Proxy(tx, {
                 get(target, key) {
                   if (key !== "opportunity") return Reflect.get(target, key);
@@ -277,9 +283,11 @@ test("invalid opportunity references roll back provisioning without leaking data
                   };
                 },
               }),
-            ),
-          options,
-        ),
+            );
+          } finally {
+            await tx.$executeRaw`SET SESSION sql_quote_show_create = ${Number(previous.enabled)}`;
+          }
+        }, options),
     } as unknown as Pick<typeof db, "$transaction">;
     try {
       await assert.rejects(
@@ -311,4 +319,9 @@ test("invalid opportunity references roll back provisioning without leaking data
       await db.session.delete({ where: { id: previous.id } });
     }
   }
-});
+}
+
+test("quoted invalid opportunity references roll back without leaking data", () =>
+  verifyInvalidReferences(true));
+test("unquoted invalid opportunity references retain relation labels and roll back", () =>
+  verifyInvalidReferences(false));

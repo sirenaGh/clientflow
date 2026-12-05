@@ -114,8 +114,10 @@ test("relation diagnostics accept only explicit allowlisted constraints and neve
       ["Opportunity_assignedToId_fkey", "user"],
       ["Opportunity_companyId_assignedToId_fkey", "company_owner"],
       ["Opportunity_contactId_companyId_fkey", "contact_company"],
-    ])
+    ]) {
       check(message(name), relation);
+      check(message(name).replaceAll("`", ""), relation);
+    }
     check(message("Opportunity_assignedToId_fkey", "opportunity"), "user");
     for (const raw of [
       undefined,
@@ -125,9 +127,12 @@ test("relation diagnostics accept only explicit allowlisted constraints and neve
       canary,
       message("Unexpected_fkey"),
       message("Opportunity_assignedToId_fkey_extra"),
+      message("Opportunity_assignedToId_fkey_extra").replaceAll("`", ""),
       message("Opportunity_assignedToId_fkey", "Session"),
       "prefix " + message("Opportunity_assignedToId_fkey"),
       message("Opportunity_assignedToId_fkey") + " CONSTRAINT `extra`",
+      message("Opportunity_assignedToId_fkey").replaceAll("`", "") +
+        " CONSTRAINT extra",
       message("Opportunity_assignedToId_fkey") + "x".repeat(8192),
     ])
       check(raw, "unknown");

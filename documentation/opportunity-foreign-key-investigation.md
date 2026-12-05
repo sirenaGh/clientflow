@@ -2,6 +2,8 @@
 
 ## Status
 
+Follow-up: [the transaction investigation](demo-transaction-investigation.md) reproduces a missing relation label with MySQL's unquoted error format and adds a focused parser correction. Controlled deadline stalls can also produce an FK failure with valid IDs on the local stack. Neither establishes the production cause; the production `task.create / UNKNOWN` remains unreproduced. The already supplied production FK mappings are not queried again.
+
 The supplied production diagnostic identifies `opportunity.create`, Prisma `P2003`, MySQL `1452`. This confirms a missing referenced key during that operation; it does **not** identify which foreign key failed or establish the cause. The production failure remains **unconfirmed locally**. No production access, schema changes, resets, seeds, deployment, or hosting changes were performed.
 
 ## Operator-provided metadata and local relation diagnostic
