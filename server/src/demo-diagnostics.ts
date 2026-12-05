@@ -35,9 +35,14 @@ function opportunityRelation(
   // the explicit named constraint retained from the driver's sqlMessage;
   // never infer a composite relation from a column or print this message.
   if (typeof message !== "string" || message.length > 8192) return "unknown";
-  if ([...message.matchAll(/\bCONSTRAINT\s+`/g)].length !== 1) return "unknown";
+  if ([...message.matchAll(/\bCONSTRAINT\s+/g)].length !== 1) return "unknown";
+  // MySQL's sql_quote_show_create session setting also controls FK-error
+  // identifier quoting. Both formats must name an exact allowlisted key.
   const match =
     /^Cannot add or update a child row: a foreign key constraint fails \(`[^`]+`\.`(?:Opportunity|opportunity)`, CONSTRAINT `(Opportunity_assignedToId_fkey|Opportunity_companyId_assignedToId_fkey|Opportunity_contactId_companyId_fkey)` FOREIGN KEY \(/.exec(
+      message,
+    ) ??
+    /^Cannot add or update a child row: a foreign key constraint fails \([A-Za-z0-9_$-]+\.(?:Opportunity|opportunity), CONSTRAINT (Opportunity_assignedToId_fkey|Opportunity_companyId_assignedToId_fkey|Opportunity_contactId_companyId_fkey) FOREIGN KEY \(/.exec(
       message,
     );
   switch (match?.[1]) {
