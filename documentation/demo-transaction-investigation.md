@@ -15,14 +15,14 @@ The real-MySQL unquoted regression failed before the fix (`unknown` rather than 
 GitHub Actions builds the existing production Dockerfile using `npm ci` and the committed lockfile. Its new `Quoted and unquoted diagnostics in production Linux image` step runs:
 
 ```text
-docker run --rm --network host --env DEMO_FORMAT_DATABASE_URL --env DB_TLS_REQUIRED=false clientflow:ci node scripts/test-demo-format-container.mjs
+node scripts/tls-ci.mjs --production-format
 ```
 
-The CI MySQL image is pinned to **8.4.13**. Ephemeral masked credentials grant access to a separate `clientflow_demo_format_test` database. The test refuses existing tables, non-loopback hosts, shared URLs or a non-test database name; it applies production migrations without development seeds or resets. It imports the compiled production modules and checks eight genuine FK failures: all four labels in both quoting modes, exact sanitized logs, rollback and anonymous-session preservation. Finally it provisions and cleans up a successful workspace, returning model counts to zero.
+The CI MySQL image is pinned to **8.4.13**. The helper starts a separate MySQL 8.4.13 TLS container with an empty `clientflow_tls_test` database and ephemeral masked credentials, then runs the guarded regression inside the built application image. It mounts only the trusted CA into that image and requires CA/hostname verification for the adapter and migrations. The test refuses existing tables, non-loopback hosts, shared URLs or a non-test database name; it applies production migrations without development seeds or resets. It imports the compiled production modules and checks eight genuine FK failures: all four labels in both quoting modes, exact sanitized logs, rollback and anonymous-session preservation. Finally it provisions and cleans up a successful workspace, returning model counts to zero.
 
-The isolated CI MySQL connection for this regression uses plaintext loopback networking. Existing adapter/migration TLS checks remain enabled separately. Production TLS settings are unchanged. No production credentials, hosting connection, customer records or account services are involved.
+The isolated regression uses verified database TLS, including the application account's first cold connection. Existing wrong-CA and wrong-hostname rejection checks remain enabled separately. Production TLS settings are unchanged. No production credentials, hosting connection, customer records or account services are involved.
 
-The ephemeral CI account is authenticated over the database container's Unix socket and verified over loopback before the test. The fixture explicitly checks cold SHA-2 authentication and recognizes only the driver's RSA-trust error when authentication needs initialization. It never enables public-key retrieval or creates CRM data. This isolates account bootstrap from the eight parser cases.
+Early plaintext fixture runs failed during cold account authentication (driver 45044); a cache-dependent bootstrap attempt also failed. The final fixture removes that dependency by using verified TLS. It does not enable public-key retrieval or change application settings. The original CI account helper is restored unchanged.
 
 Actual remote results are recorded in the PR's GitHub Actions checks. Building and running this regression inside Linux containers is distinct from the resource-limit experiments below.
 

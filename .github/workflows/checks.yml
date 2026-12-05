@@ -36,8 +36,8 @@ jobs:
       - name: Inspect production image contents
         run: docker run --rm --entrypoint sh clientflow:ci -c 'test ! -e /app/server/.env && test -f /app/client/dist/index.html && test -f /app/server/dist/src/index.js && test -f /app/server/dist/src/cleanup-demos.js'
       - name: Quoted and unquoted diagnostics in production Linux image
-        timeout-minutes: 3
-        run: docker run --rm --network host --env DEMO_FORMAT_DATABASE_URL --env DB_TLS_REQUIRED=false clientflow:ci node scripts/test-demo-format-container.mjs
+        timeout-minutes: 5
+        run: node scripts/tls-ci.mjs --production-format
       - run: npm run test:prepare
       - name: Verify isolated MySQL version
         run: node --import tsx scripts/check-test-database.mjs
