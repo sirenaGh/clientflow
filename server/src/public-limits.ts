@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { createHash } from "node:crypto";
 import { db } from "./db.js";
 import { HttpError } from "./errors.js";
 
@@ -8,18 +9,25 @@ export function publicLimit(
   kind: string,
   maximum: number,
   windowMs: number,
-  sessionMaximum?: number,
+  clientMaximum?: number,
 ): RequestHandler {
   return async (req, res, next) => {
     if (process.env.NODE_ENV !== "production") return next();
     const now = Date.now();
     const window = Math.floor(now / windowMs);
     const expiresAt = new Date((window + 1) * windowMs);
+    // The client bucket is checked first, so a blocked client cannot drain the
+    // global budget. IP addresses are used only behind a configured proxy.
+    const client = req.app.get("trust proxy")
+      ? createHash("sha256")
+          .update(req.ip ?? "")
+          .digest("hex")
+      : req.sessionKey;
     const keys = [{ key: `${kind}:${window}`, maximum }];
-    if (sessionMaximum && req.sessionKey)
-      keys.push({
-        key: `${kind}:${window}:${req.sessionKey}`,
-        maximum: sessionMaximum,
+    if (clientMaximum && client)
+      keys.unshift({
+        key: `${kind}:${window}:${client}`,
+        maximum: clientMaximum,
       });
     const allowed = await db.$transaction(async (tx) => {
       for (const bucket of keys) {

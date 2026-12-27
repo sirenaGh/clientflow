@@ -21,7 +21,7 @@ See the [screenshot index](documentation/screenshots/README.md) for visitor entr
 
 ## Prerequisites
 
-Use **Node.js 24 LTS, at least 24.11**, npm 11, and MySQL 8 (8.4 LTS recommended; local verification can also use 8.0). `.nvmrc` selects the 24 line. Development is bound to loopback. No hosted deployment is provided.
+Use **Node.js 24 LTS, at least 24.11**, npm 11, and MySQL 8 (8.4 LTS recommended; local verification can also use 8.0). `.nvmrc` selects the 24 line. Development is bound to loopback. Hosting preparation is described in the deployment guides linked below.
 
 Dependencies use React 19, Vite 7, Express 5, Prisma 7 with its MariaDB driver adapter (also supports MySQL), TypeScript 5.9, Node's test runner/Supertest, and Playwright. The lockfile fixes the exact resolved versions. Official compatibility references: [Node releases](https://nodejs.org/en/about/previous-releases), [Vite requirements](https://vite.dev/guide/), [Express 5](https://expressjs.com/en/guide/migrating-5/), [Prisma system requirements](https://docs.prisma.io/docs/orm/reference/system-requirements), [Prisma MySQL setup](https://www.prisma.io/docs/v7/prisma-orm/quickstart/mysql).
 
@@ -93,12 +93,12 @@ npm run test:e2e
 
 Integration checks cover successful/failed login, CSRF, unauthenticated access, logout, role-based lists and direct-ID detail/update/delete attempts, protected relationships, decimal and date validation, the full CRM lifecycle, database readback, and summary totals. Browser tests run the workflow in desktop Chrome and an iPhone-sized Chromium viewport, including page reload persistence. The mobile profile tests responsive layout, not physical Safari behavior.
 
-GitHub Actions runs the same checks with an isolated MySQL 8.4 service. The workflow is prepared locally; no repository has been created or pushed, so remote CI has not run. See [verification report](documentation/verification.md) for actual local results.
+GitHub Actions runs the same checks with an isolated MySQL 8.4 service. The workflow is in `.github/workflows/checks.yml`. See [verification report](documentation/verification.md) for actual local results.
 
 ## Structure and relationships
 
 ```text
-client/                 React screens, forms, styling, browser tests
+client/                 React screens (one file per main component), styling, browser tests
 server/src/             Express API, authentication, authorization, Prisma connection
 server/prisma/          schema, versioned migrations, development seed
 server/test/            integration test using real isolated MySQL
@@ -127,7 +127,7 @@ Admin can manage all normal-team CRM records and assign them to sales representa
 - Single-origin browser design: Vite proxies `/api`, no broad CORS. Writes require the exact allowed Origin plus a random session-bound CSRF header, including login/logout. Protected requests without a valid session return 401 before CSRF validation. The client clears stale state and offers sign-in again; sign-in obtains fresh CSRF and rotates the session. Failed mutations are never replayed. Session validity is also checked on window focus and once per minute while signed in; 403 errors do not sign users out.
 - CRM writes acquire ownership guard locks before checking permissions and relationships, and commit before returning success. See [concurrency decisions](documentation/concurrency.md) for the locking protocol, throughput tradeoff, and deterministic real-MySQL regression.
 - Opaque random session tokens are HMAC signed; only SHA-256 token hashes are stored in MySQL. Cookies are HttpOnly, SameSite=Lax, eight-hour absolute lifetime for team users (one hour for visitor demos); production uses Secure and the `__Host-` prefix. Login rotates the session. Expired sessions are ignored and periodically removed. Argon2id protects passwords; login is rate limited. Central errors avoid exposing query strings, credentials, or stack traces.
-- Login rate limiting is per-process. Before multi-instance deployment, use a shared rate-limit store and explicitly configure a trusted reverse proxy. HTTPS and same-origin frontend/API hosting must be configured before public access; no production hosting configuration is provided.
+- Production rate limits are stored in MySQL. Set `TRUST_PROXY_HOPS` to the verified number of proxies for per-IP limits (10 logins per 15 minutes, 5 demos and 60 new sessions per hour). With the default `0`, demo and session limits apply per browser session, and login has only the global limit. HTTPS and same-origin hosting are required.
 - MySQL Decimal(14,2) stores money. APIs use decimal strings; client number formatting is display only. No financial calculations occur in JavaScript floats.
 - Due and closing dates are calendar dates stored as MySQL DATE and serialized with UTC midnight. Today, overdue classification, and displayed note timestamps consistently use UTC. Due today is upcoming; overdue means strictly earlier than today and incomplete. Notes store instants. The interface identifies UTC dates. This avoids browser timezone date shifts, with the tradeoff that a team's local midnight can differ.
 - Search and pagination run on the server (10 records/page, stable ordering). Column counts on the pipeline describe cards on the current page; matching-record totals cover all pages, and dashboard metrics cover all authorized records. Mutations that invalidate a page reload the last valid page. Forms load all authorized relationship options for this small first release; use searchable selectors for larger datasets.
@@ -142,7 +142,7 @@ The login page includes **Try demo** when `DEMO_ENABLED=true`. It creates a priv
 
 Demo mode defaults to **disabled** in `server/.env.example` and when the setting is absent. Enable it deliberately in your ignored local development environment for review. After updating the source, run `npm run db:generate` and `npm run db:migrate`, then restart `npm run dev` and open `http://127.0.0.1:5173`. No employee credentials are used or published.
 
-Access expires after one hour without renewal. Demo creation is limited to five attempts per IP per hour; workspace quotas limit record growth. Run `npm run demo:cleanup` to remove only expired, explicitly marked demo identities and their records in foreign-key order. Active demos and normal team data are excluded. [Visitor-demo decisions and cleanup instructions](documentation/visitor-demo.md) explain isolation, limits, transactions, lifecycle, and tests. No hosted application is provided; source publication does not enable a public application.
+Access expires after one hour without renewal. Demo creation is limited to five attempts per hour (per IP in development; in production see rate limits above); workspace quotas limit record growth. Run `npm run demo:cleanup` to remove only expired, explicitly marked demo identities and their records in foreign-key order. Active demos and normal team data are excluded. [Visitor-demo decisions and cleanup instructions](documentation/visitor-demo.md) explain isolation, limits, transactions, lifecycle, and tests. Publishing the source does not by itself enable a public application.
 
 ## Independent review package
 
