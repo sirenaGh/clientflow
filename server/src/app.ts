@@ -195,8 +195,12 @@ const paging = z.object({
 const pageSize = 10;
 export const app = express();
 app.disable("x-powered-by");
-// No forwarding headers are trusted. Cookies and CSRF use explicit configuration.
-app.set("trust proxy", false);
+// Forwarding headers are ignored unless the number of proxy hops is configured.
+const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
+if (!Number.isInteger(proxyHops) || proxyHops < 0)
+  throw new Error("TRUST_PROXY_HOPS must be a whole number");
+app.set("trust proxy", proxyHops || false);
+const sessionLimit = publicLimit("session", 600, 60 * 60 * 1000, 60);
 app.get("/health", async (_req, res) => {
   try {
     await db.$queryRaw`SELECT 1`;
@@ -267,7 +271,8 @@ const publicUser = (u: User) => ({
 });
 app.get(
   "/api/auth/session",
-  publicLimit("session", 600, 60 * 60 * 1000),
+  // Only creating a new session spends the budget; routine checks are free.
+  (req, res, next) => (req.csrf ? next() : sessionLimit(req, res, next)),
   async (req, res) =>
     res.json({
       demoEnabled: demoEnabled(),
@@ -302,7 +307,7 @@ const loginLimit = rateLimit({
 });
 app.post(
   "/api/auth/login",
-  production ? publicLimit("login", 100, 15 * 60 * 1000) : loginLimit,
+  production ? publicLimit("login", 100, 15 * 60 * 1000, 10) : loginLimit,
   async (req, res) => {
     const input = z
       .object({
