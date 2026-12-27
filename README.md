@@ -15,9 +15,19 @@ A focused CRM for a B2B sales team: connect a company and contact, develop an op
 
 ## Preview
 
-![ClientFlow visitor demo workspace](documentation/screenshots/17-visitor-demo-desktop.png)
+[Try the live demo](https://clientflow-cx2z.onrender.com). No account is needed. The first load can take about a minute, because the free hosting sleeps when idle.
 
-See the [screenshot index](documentation/screenshots/README.md) for visitor entry, mobile layouts, companies, pipeline, details, and tasks.
+![Overview](screenshots/overview.png)
+
+![Pipeline](screenshots/pipeline.png)
+
+![Companies](screenshots/companies.png)
+
+![Contacts](screenshots/contacts.png)
+
+![Tasks](screenshots/tasks.png)
+
+See the [screenshot index](documentation/screenshots/README.md) for visitor entry, mobile layouts and more.
 
 ## Prerequisites
 
