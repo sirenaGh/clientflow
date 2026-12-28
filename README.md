@@ -142,7 +142,7 @@ Admin can manage all normal-team CRM records and assign them to sales representa
 - Due and closing dates are calendar dates stored as MySQL DATE and serialized with UTC midnight. Today, overdue classification, and displayed note timestamps consistently use UTC. Due today is upcoming; overdue means strictly earlier than today and incomplete. Notes store instants. The interface identifies UTC dates. This avoids browser timezone date shifts, with the tradeoff that a team's local midnight can differ.
 - Search and pagination run on the server (10 records/page, stable ordering). Column counts on the pipeline describe cards on the current page; matching-record totals cover all pages, and dashboard metrics cover all authorized records. Mutations that invalidate a page reload the last valid page. Forms load all authorized relationship options for this small first release; use searchable selectors for larger datasets.
 - Notes are append-only except explicit deletion. Stage controls permit direct movement and reopening; there are no mandatory stage gates. No invoicing, inventory, payments, email, or external integrations.
-- No public registration, user administration, password reset, MFA, audit log, import/export, bulk operations, or optimistic concurrency interface. No drag-and-drop is needed to change stage. The next milestone is to run the full checks on MySQL 8.4 and complete a private deployment readiness review.
+- No public registration, user administration, password reset, MFA, audit log, import/export, bulk operations, or optimistic concurrency interface. No drag-and-drop is needed to change stage. The app is deployed as a public demo on Render with a TiDB Cloud Starter database.
 
 Read the [learning guide](documentation/learning-guide.md) to trace a request and prepare for technical interviews.
 
@@ -160,7 +160,7 @@ The [review guide](documentation/review-guide.md) maps code and evidence for ind
 
 Deployment preparation: see [Railway setup](documentation/railway.md). No application deployment is configured or performed by GitHub Actions.
 
-For a strictly free portfolio option, see [Render Free and Aiven MySQL](documentation/render-free.md). The Railway deployment configuration remains available.
+The live demo runs on Render Free with TiDB Cloud Starter. The [Render guide](documentation/render-free.md) was written for Aiven MySQL.
 
 For demo startup diagnosis and the migrations-only browser regression, see [Demo provisioning investigation](documentation/demo-provisioning-investigation.md).
 
